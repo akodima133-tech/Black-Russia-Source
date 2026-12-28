@@ -16,6 +16,8 @@ jobs:
         run: |
           unzip -o -q launcher-pack.zip -d /tmp/pack
           cp -r /tmp/pack/ekaterinburg-rp-launcher-pack/* .
+          # мусорная конфигурация автора шаблона — gradle по ней упадёт
+          rm -f local.properties
           # удалить мёртвые файлы Black Russia (не используются)
           rm -f \
             app/src/main/res/drawable/logo_lux_russia.png \
@@ -77,15 +79,23 @@ jobs:
           curl -L -sS -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r17c-linux-x86_64.zip
           unzip -q /tmp/ndk.zip -d $HOME
           echo "$HOME/android-ndk-r17c" >> $GITHUB_PATH
+          # старый clang NDK ищет libtinfo.so.5 — делаем ссылку на современную версию
+          mkdir -p $HOME/tinfo
+          ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 $HOME/tinfo/libtinfo.so.5
+          echo "LD_LIBRARY_PATH=$HOME/tinfo" >> $GITHUB_ENV
 
       - name: Собрать нативную библиотеку (твой IP зашивается здесь)
         run: |
-          cd "Jni source"
+          # каталог шаблона содержит пробел — make на него ругается, копируем в чистый путь
+          cp -r "Jni source" JniSource
+          # мусорные объектники автора шаблона (с путями его ПК) ломают make — чистим
+          rm -rf JniSource/obj JniSource/libs
+          cd JniSource
           ndk-build -j$(nproc)
 
       - name: Положить свежую библиотеку в APK
         run: |
-          cp -v "Jni source/libs/armeabi-v7a/libsampvoice.so" app/src/main/jniLibs/armeabi-v7a/libsampvoice.so
+          cp -v "JniSource/libs/armeabi-v7a/libsampvoice.so" app/src/main/jniLibs/armeabi-v7a/libsampvoice.so
 
       - name: Собрать APK
         run: |
