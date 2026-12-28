@@ -1,0 +1,99 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Забрать код
+        uses: actions/checkout@v4
+
+      - name: Применить пакет кастомизации Ekaterinburg RP
+        run: |
+          unzip -o -q launcher-pack.zip -d /tmp/pack
+          cp -r /tmp/pack/ekaterinburg-rp-launcher-pack/* .
+          # удалить мёртвые файлы Black Russia (не используются)
+          rm -f \
+            app/src/main/res/drawable/logo_lux_russia.png \
+            app/src/main/res/drawable/mylogo.jpg \
+            app/src/main/res/drawable/mylogo_2022.jpg \
+            app/src/main/res/drawable/mylogo_halloween.png \
+            app/src/main/res/drawable/mylogo_mai.png \
+            app/src/main/res/drawable/mylogo_trilogy.png \
+            app/src/main/res/drawable/mylogo_vesna.jpg \
+            app/src/main/res/drawable/mylogo_vesnaold.png \
+            app/src/main/res/drawable/mylogo_zima.jpg \
+            app/src/main/res/drawable/bg_br_oo.png \
+            app/src/main/res/drawable/bg_br_styles0.png \
+            app/src/main/res/drawable/br_spawn0.png \
+            app/src/main/res/drawable/br_spawn2.png \
+            app/src/main/res/drawable/br_spawn3.png \
+            app/src/main/res/drawable/br_spawn4.png \
+            app/src/main/res/drawable/br_death.png \
+            app/src/main/res/drawable/br_rega_no.png \
+            app/src/main/res/drawable/br_smile.png \
+            app/src/main/res/drawable/br_gsy.png \
+            app/src/main/res/drawable/br_pr0f.png \
+            app/src/main/res/drawable/br_prez.png \
+            app/src/main/res/drawable/br_vibar.png \
+            app/src/main/res/drawable/br_wires_yellow.png \
+            app/src/main/res/drawable/br_donate_plus.png \
+            app/src/main/res/drawable/black_pass_banner_vip_res.png \
+            app/src/main/res/drawable/sale_br_donut.png \
+            app/src/main/res/drawable/icon_pomoika.png \
+            app/src/main/res/drawable/icon_rulaa.png \
+            app/src/main/res/drawable/icon_succc.png \
+            app/src/main/res/drawable/logo.png \
+            app/src/main/res/drawable/ic_brilliant_logo.png \
+            app/src/main/res/drawable-xxhdpi-v4/ic_brilliant_logo.png \
+            app/src/main/res/drawable/xperiaicon.png \
+            app/src/main/res/drawable-hdpi-v4/adtlogo.png
+          for f in app/src/main/res/drawable/logobr*.png; do
+            case "$f" in
+              *logobrred.png|*logobrx2.png) echo "оставляю $f" ;;
+              *) rm -f "$f" ;;
+            esac
+          done
+          # заменить умерший jcenter на mavenCentral
+          sed -i 's/jcenter()/mavenCentral()/g' build.gradle
+
+      - name: Поставить Java 11
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+
+      - name: Поставить компоненты Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30" "build-tools;30.0.1" >/dev/null
+
+      - name: Поставить NDK r17c (нужен для нативной библиотеки)
+        run: |
+          curl -L -sS -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r17c-linux-x86_64.zip
+          unzip -q /tmp/ndk.zip -d $HOME
+          echo "$HOME/android-ndk-r17c" >> $GITHUB_PATH
+
+      - name: Собрать нативную библиотеку (твой IP зашивается здесь)
+        run: |
+          cd "Jni source"
+          ndk-build -j$(nproc)
+
+      - name: Положить свежую библиотеку в APK
+        run: |
+          cp -v "Jni source/libs/armeabi-v7a/libsampvoice.so" app/src/main/jniLibs/armeabi-v7a/libsampvoice.so
+
+      - name: Собрать APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Выложить APK в Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ekaterinburg-rp-apk
+          path: app/build/outputs/apk/debug/*.apk
