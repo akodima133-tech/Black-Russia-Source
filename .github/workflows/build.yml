@@ -61,16 +61,16 @@ jobs:
           # заменить умерший jcenter на mavenCentral
           sed -i 's/jcenter()/mavenCentral()/g' build.gradle
 
+      - name: Поставить компоненты Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30" "build-tools;30.0.1" >/dev/null
+
       - name: Поставить Java 11
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 11
-
-      - name: Поставить компоненты Android SDK
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30" "build-tools;30.0.1" >/dev/null
 
       - name: Поставить NDK r17c (нужен для нативной библиотеки)
         run: |
